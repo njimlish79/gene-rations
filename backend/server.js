@@ -586,27 +586,11 @@ app.get("/", (req, res) => {
 =========================================================
  SIGNUP
 =========================================================
-
-Expected fields:
-{
-    "fullName": "Example User",
-    "email": "user@example.com",
-    "phone": "+254700000000",
-    "dateOfBirth": "1995-06-15",
-    "password": "your-password",
-    "verificationMethod": "email"
-}
-
-The user chooses ONE verification method:
-- email
-- sms
-
-This implementation creates the verification code.
-It does not send email or SMS without a configured provider.
-=========================================================
 */
 
-app.post("/api/signup", async (req, res) => {
+  app.post(
+    ["/api/signup", "/api/auth/signup"],
+    async (req, res) => {
     try {
         const fullName = safeString(req.body.fullName, 100);
         const email = normalizeEmail(req.body.email);
@@ -773,7 +757,6 @@ app.post("/api/signup", async (req, res) => {
 
         /*
          * Development only:
-         * Displaying codes in logs is not suitable for production.
          * Production must send codes through a configured email
          * or SMS provider.
          */
@@ -814,18 +797,11 @@ app.post("/api/signup", async (req, res) => {
 =========================================================
  VERIFY ACCOUNT
 =========================================================
-
-Expected fields:
-{
-    "userId": "account-id",
-    "code": "123456"
-}
-
-Successful verification marks the account as verified.
-=========================================================
 */
 
-app.post("/api/verify", (req, res) => {
+  app.post(
+    ["/api/verify", "/api/auth/verify"],
+    (req, res) => {
     try {
         const userId = safeString(req.body.userId, 100);
         const code = String(req.body.code || "").trim();
@@ -907,14 +883,6 @@ app.post("/api/verify", (req, res) => {
 =========================================================
  RESEND VERIFICATION CODE
 =========================================================
-
-Expected fields:
-{
-    "userId": "account-id"
-}
-
-A new code invalidates the previous code.
-=========================================================
 */
 
 app.post("/api/resend-verification", (req, res) => {
@@ -993,24 +961,9 @@ app.post("/api/resend-verification", (req, res) => {
 =========================================================
  LOGIN
 =========================================================
-
-Expected fields:
-{
-    "email": "user@example.com",
-    "password": "your-password"
-}
-
-Alternatively, login may use the registered phone number:
-{
-    "phone": "+254700000000",
-    "password": "your-password"
-}
-
-Unverified accounts cannot log in.
-=========================================================
 */
 
-app.post("/api/login", async (req, res) => {
+app.post("/api/auth/login", async (req, res) => {
     try {
         const email = normalizeEmail(req.body.email);
         const phone = normalizePhone(req.body.phone);
@@ -1109,7 +1062,7 @@ app.post("/api/login", async (req, res) => {
         return res.json({
             success: true,
             message: "Login successful.",
-            token: session.token,
+            sessionToken: session.token,
             expiresAt: session.expiresAt,
             user: publicUser(user),
             redirect: "generations.html"
@@ -1159,9 +1112,6 @@ app.get("/api/me", requireAuthentication, (req, res) => {
 /*
 =========================================================
  LOGOUT
-=========================================================
-
-Invalidates the current session token.
 =========================================================
 */
 
@@ -3496,7 +3446,8 @@ app.use((req, res) => {
 
 /* =====================================================
    2. CENTRALIZED ERROR HANDLER
-===================================================== */
+========================================================
+*/
 
 app.use((error, req, res, next) => {
     if (res.headersSent) {
@@ -3551,7 +3502,8 @@ app.use((error, req, res, next) => {
 
 /* =====================================================
    3. START THE GENE-RATIONS BACKEND
-===================================================== */
+=====================================================
+*/
 
 const server = app.listen(PORT, "0.0.0.0", () => {
     console.log("");
@@ -3567,10 +3519,11 @@ const server = app.listen(PORT, "0.0.0.0", () => {
     console.log("");
 });
 
-
-/* =====================================================
+/* 
+=====================================================
    4. HANDLE SERVER STARTUP ERRORS
-===================================================== */
+=====================================================
+*/
 
 server.on("error", (error) => {
     if (error.code === "EADDRINUSE") {

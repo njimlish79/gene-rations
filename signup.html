@@ -1808,19 +1808,16 @@ try {
        GO TO VERIFICATION
     ================================= */
 
-    setTimeout(
-        function () {
-
-            window.location.href =
-                "verify-account.html";
-
-        },
-        700
+    setTimeout(() => {
+    window.location.assign(
+        new URL(
+            "verify-account.html",
+            window.location.href
+        ).href
     );
+}, 1000);
 
-}
-
-  catch (error) {
+} catch (error) {
 
     console.error(
         "Signup error:",

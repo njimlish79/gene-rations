@@ -983,6 +983,30 @@ function getStoredUser() {
 
 }
 
+/* 
+==========================================================
+   GET SESSION TOKEN
+========================================================== */
+
+function getSessionToken() {
+
+    try {
+
+        const session = JSON.parse(
+            localStorage.getItem("loginSession") || "null"
+        );
+
+        return session?.sessionToken || null;
+
+    } catch (error) {
+
+        console.error("Session retrieval error:", error);
+
+        return null;
+
+    }
+
+  }
 
 /* =====================================================
    SAVE USER
@@ -1344,11 +1368,21 @@ async function loadPosts() {
 
     try {
 
-        const response =
-            await fetch(
-                API_URL + "/api/posts"
-            );
+        const sessionToken = getSessionToken();
 
+if (!sessionToken) {
+    window.location.href = "login.html";
+    return;
+}
+
+const response = await fetch(
+    API_URL + "/api/posts",
+    {
+        headers: {
+            "Authorization": "Bearer " + sessionToken
+        }
+    }
+);
 
         const data =
             await response.json();
