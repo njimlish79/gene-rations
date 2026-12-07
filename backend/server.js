@@ -3431,6 +3431,38 @@ app.post(
 );
 
 /* =====================================================
+  8. SERVE GENE-RATIONS WEBSITE
+===================================================== */
+
+// Protect private backend files from public access.
+app.use((req, res, next) => {
+    if (
+        req.path === "/backend" ||
+        req.path.startsWith("/backend/") ||
+        req.path.startsWith("/node_modules/") ||
+        req.path.startsWith("/.git") ||
+        req.path === "/server.js" ||
+        req.path === "/package.json" ||
+        req.path === "/package-lock.json" ||
+        req.path.endsWith(".json") ||
+        req.path.endsWith(".log")
+    ) {
+        return res.status(404).send("Not found");
+    }
+
+    next();
+});
+
+// Serve public website files from the project root.
+app.use(express.static(
+    path.join(__dirname, ".."),
+    {
+        index: "index.html",
+        dotfiles: "deny"
+    }
+));
+
+/* =====================================================
    1. HANDLE UNKNOWN API ROUTES
 ===================================================== */
 
@@ -3442,7 +3474,6 @@ app.use((req, res) => {
         method: req.method
     });
 });
-
 
 /* =====================================================
    2. CENTRALIZED ERROR HANDLER

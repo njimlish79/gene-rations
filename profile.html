@@ -2480,119 +2480,60 @@ function displayProfile(user) {
    FETCH CURRENT USER FROM BACKEND
 ================================================== */
 
-async function fetchProfileFromBackend(userId) {
+async function fetchProfileFromBackend(userId, sessionToken) {
+
+    if (!sessionToken) {
+        throw new Error("Your login session is missing. Please log in again.");
+    }
 
     const url =
-        `${API_BASE_URL}/api/user/${encodeURIComponent(userId)}`;
+        `${API_BASE_URL}/api/profile/${encodeURIComponent(userId)}`;
 
+    console.log("Gene-rations → Fetching profile:", url);
 
-    console.log(
-        "Gene-rations → Fetching profile:",
-        url
-    );
-
-
-    const response =
-        await fetch(url);
-
+    const response = await fetch(url, {
+        method: "GET",
+        headers: {
+            "Accept": "application/json",
+            "Authorization": `Bearer ${sessionToken}`
+        }
+    });
 
     let data = null;
 
-
     try {
-
-        data =
-            await response.json();
-
+        data = await response.json();
+    } catch (error) {
+        throw new Error("The backend returned an invalid response.");
     }
-
-    catch (error) {
-
-        throw new Error(
-            "The backend returned an invalid response."
-        );
-
-    }
-
-
-    /* ==================================================
-       DORMANT ACCOUNT
-    ================================================== */
-
-    if (
-        response.status === 403 &&
-        data &&
-        data.dormant
-    ) {
-
-        const error =
-            new Error(
-                data.message ||
-                "Your account is dormant."
-            );
-
-        error.dormant = true;
-
-        throw error;
-
-    }
-
-
-    /* ==================================================
-       OTHER BACKEND ERRORS
-    ================================================== */
 
     if (!response.ok) {
-
-        throw new Error(
-            data &&
-            data.message
-                ? data.message
-                : `Backend returned ${response.status}`
+        const error = new Error(
+            data?.message || `Backend returned ${response.status}`
         );
 
+        if (response.status === 403 && data?.dormant) {
+            error.dormant = true;
+        }
+
+        throw error;
     }
 
-
-    /* ==================================================
-       EXPECTED RESPONSE
-       
-       {
-           success: true,
-           user: {...}
-       }
-    ================================================== */
-
-    if (
-        data &&
-        data.user
-    ) {
-
-        return data.user;
-
+    if (!data || !data.success || !data.profile) {
+        throw new Error(
+            data?.message || "Backend did not return valid profile data."
+        );
     }
 
+    const profile = data.profile;
 
-    /*
-       Also support direct user object.
-    */
+    return {
+        ...profile,
 
-    if (
-        data &&
-        data.id
-    ) {
-
-        return data;
-
-    }
-
-
-    throw new Error(
-        "Backend did not return valid user data."
-    );
-
+        dob: profile.dateOfBirth || profile.dob || "",
+        memberSince: profile.memberSince || profile.createdAt || ""
+    };
 }
-
 
 /* ==================================================
    SHOW ERROR
@@ -2700,82 +2641,82 @@ async function loadProfile() {
     }
 
 
-    /* ==================================================
-       GET AUTHORITATIVE BACKEND DATA
-    ================================================== */
+/* ==================================================
+   GET AUTHORITATIVE BACKEND DATA
+================================================== */
 
-    try {
+try {
 
-        const freshUser =
-            await fetchProfileFromBackend(
-                sessionUser.id
-            );
+    const loginSessionRaw =
+        localStorage.getItem("loginSession");
 
+    const loginSession =
+        loginSessionRaw
+            ? JSON.parse(loginSessionRaw)
+            : null;
 
-        /*
-           Backend is now the source of truth.
-        */
+    const sessionToken =
+        loginSession?.sessionToken;
 
-        saveUserData(
-            freshUser
+    const profileUserId =
+        loginSession?.userId || sessionUser.id;
+
+    const freshUser =
+        await fetchProfileFromBackend(
+            profileUserId,
+            sessionToken
         );
 
+    /*
+       Preserve cached information that the backend
+       does not return.
+    */
 
-        /*
-           Refresh visible profile.
-        */
+    const updatedUser = {
+        ...sessionUser,
+        ...freshUser
+    };
 
-        displayProfile(
-            freshUser
+    saveUserData(updatedUser);
+
+    displayProfile(updatedUser);
+
+    setBackendStatus(true);
+
+    console.log(
+        "Gene-rations → Profile loaded from backend:",
+        updatedUser
+    );
+
+}
+
+catch (error) {
+
+    console.error(
+        "Gene-rations → Profile error:",
+        error
+    );
+
+    setBackendStatus(false);
+
+    if (error.dormant) {
+
+        showProfileError(
+            error.message +
+            " Please reactivate your account before continuing."
         );
 
+    } else {
 
-        setBackendStatus(
-            true
+        showProfileError(
+            "Unable to reach the Gene-rations backend. Your saved profile information is being displayed."
         );
-
-
-        console.log(
-            "Gene-rations → Profile loaded from backend:",
-            freshUser
-        );
-
-    }
-
-    catch (error) {
-
-        console.error(
-            "Gene-rations → Profile error:",
-            error
-        );
-
-
-        setBackendStatus(
-            false
-        );
-
-
-        if (error.dormant) {
-
-            showProfileError(
-                error.message +
-                " Please reactivate your account before continuing."
-            );
-
-        }
-
-        else {
-
-            showProfileError(
-                "Unable to reach the Gene-rations backend. Your saved profile information is being displayed."
-            );
-
-        }
 
     }
 
 }
 
+}
 
 /* ==================================================
    REFRESH PROFILE WHEN PAGE BECOMES VISIBLE

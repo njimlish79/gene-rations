@@ -1935,44 +1935,67 @@ function handleDormantAccount(
 }
 
 
+
 /* ==================================================
-   FETCH USER FROM BACKEND
+   FETCH AUTHENTICATED USER FROM BACKEND
 ================================================== */
 
-async function fetchHubUser(
-    userId
-) {
+async function fetchHubUser() {
 
-    const response =
-        await fetch(
-            `${API_BASE_URL}/api/user/${encodeURIComponent(userId)}`,
-            {
-                method: "GET",
-
-                headers: {
-                    "Accept":
-                        "application/json"
-                }
-            }
-        );
-
-
-    let data = null;
-
+    let loginSession = null;
 
     try {
 
-        data =
-            await response.json();
+        loginSession = JSON.parse(
+            localStorage.getItem("loginSession") || "null"
+        );
+
+    } catch (error) {
+
+        loginSession = null;
 
     }
 
-    catch (error) {
+    const sessionToken =
+        loginSession && loginSession.sessionToken;
+
+    if (!sessionToken) {
+
+        const error = new Error(
+            "Your login session is missing."
+        );
+
+        error.status = 401;
+
+        throw error;
+
+    }
+
+    const response = await fetch(
+        `${API_BASE_URL}/api/me`,
+        {
+            method: "GET",
+
+            headers: {
+                "Accept": "application/json",
+
+                "Authorization":
+                    `Bearer ${sessionToken}`
+            }
+        }
+    );
+
+    let data = null;
+
+    try {
+
+        data = await response.json();
+
+    } catch (error) {
 
         data = null;
 
     }
-
 
     /* ------------------------------------------
        DORMANT ACCOUNT
@@ -1984,14 +2007,11 @@ async function fetchHubUser(
         data.dormant
     ) {
 
-        handleDormantAccount(
-            data.message
-        );
+        handleDormantAccount(data.message);
 
         return null;
 
     }
-
 
     /* ------------------------------------------
        OTHER BACKEND ERRORS
@@ -1999,18 +2019,20 @@ async function fetchHubUser(
 
     if (!response.ok) {
 
-        throw new Error(
-            data &&
-            data.message
+        const error = new Error(
+            data && data.message
                 ? data.message
                 : `Backend error: ${response.status}`
         );
 
+        error.status = response.status;
+
+        throw error;
+
     }
 
-
     /* ------------------------------------------
-       SUPPORT BOTH RESPONSE FORMATS
+       RETURN AUTHENTICATED USER
     ------------------------------------------ */
 
     if (
@@ -2022,14 +2044,6 @@ async function fetchHubUser(
         return data.user;
 
     }
-
-
-    if (data && data.id) {
-
-        return data;
-
-    }
-
 
     throw new Error(
         "The backend returned invalid user data."
@@ -2105,9 +2119,7 @@ async function loadGenerationHub() {
     try {
 
         const backendUser =
-            await fetchHubUser(
-                userId
-            );
+            await fetchHubUser();
 
 
         if (!backendUser) {
@@ -2143,21 +2155,41 @@ async function loadGenerationHub() {
 
     catch (error) {
 
-        console.error(
-            "Generation Hub backend error:",
-            error
+    console.error(
+        "Generation Hub backend error:",
+        error
+    );
+
+
+    /* --------------------------------------
+       INVALID OR EXPIRED SESSION
+    -------------------------------------- */
+
+    if (error.status === 401) {
+
+        localStorage.removeItem(
+            "loginSession"
         );
 
-
-        /*
-           We deliberately keep the cached
-           profile visible if the backend is
-           temporarily unavailable.
-        */
-
-        console.warn(
-            "Using cached user data."
+        localStorage.removeItem(
+            "userData"
         );
+
+        window.location.href =
+            "login.html";
+
+        return;
+
+    }
+
+
+    /* --------------------------------------
+       TEMPORARY BACKEND FAILURE
+    -------------------------------------- */
+
+    console.warn(
+        "Backend unavailable. Using cached user data."
+    );
 
     }
 
@@ -2175,43 +2207,61 @@ async function logoutUser() {
             "Are you sure you want to log out?"
         );
 
-
     if (!confirmLogout) {
-
         return;
+    }
+
+    /* ------------------------------------------
+       GET LOGIN SESSION TOKEN
+    ------------------------------------------ */
+
+    let loginSession = null;
+
+    try {
+
+        loginSession = JSON.parse(
+            localStorage.getItem("loginSession") || "null"
+        );
+
+    } catch (error) {
+
+        loginSession = null;
 
     }
 
-
-    const user =
-        getStoredUser();
-
+    const sessionToken =
+        loginSession && loginSession.sessionToken;
 
     /* ------------------------------------------
        INFORM BACKEND
     ------------------------------------------ */
 
-    if (user && user.id) {
+    if (sessionToken) {
 
         try {
 
-            await fetch(
-                `${API_BASE_URL}/api/auth/logout`,
+            const response = await fetch(
+                `${API_BASE_URL}/api/logout`,
                 {
                     method: "POST",
 
                     headers: {
-                        "Content-Type":
-                            "application/json"
-                    },
+                        "Accept": "application/json",
 
-                    body:
-                        JSON.stringify({
-                            userId:
-                                user.id
-                        })
+                        "Authorization":
+                            `Bearer ${sessionToken}`
+                    }
                 }
             );
+
+            if (!response.ok) {
+
+                console.warn(
+                    "Backend logout returned:",
+                    response.status
+                );
+
+            }
 
         }
 
@@ -2226,7 +2276,6 @@ async function logoutUser() {
 
     }
 
-
     /* ------------------------------------------
        CLEAR LOCAL SESSION
     ------------------------------------------ */
@@ -2235,11 +2284,9 @@ async function logoutUser() {
         "loginSession"
     );
 
-
     localStorage.removeItem(
         "userData"
     );
-
 
     /* ------------------------------------------
        RETURN TO LOGIN
